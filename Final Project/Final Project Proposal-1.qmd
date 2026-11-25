@@ -1,0 +1,58 @@
+---
+title: "Project Proposal: International Soccer Match Dynamics and Goal Differentials Across Tournaments"
+author: "David Melchor"
+date: "2026-12-14"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    theme: cosmo
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+## 1. Introduction and Background
+
+International soccer spans a wide variety of competitive environments, ranging from low-stakes friendlies to high-pressure continental championships and the FIFA World Cup. While fans and analysts frequently debate the competitiveness of different global regions, understanding the objective distribution of match outcomes provides deeper insight into global parity. 
+
+This project investigates goal differentials across international soccer matches to determine whether major tournaments exhibit tighter competitive distributions than broader international fixtures.
+
+---
+
+## 2. Research Question
+
+**How do match goal differentials and scoring distributions vary across different international tournaments?**
+
+Specifically, this study addresses the following sub-questions:
+* What is the overall shape of the scoring distribution in modern international soccer (2020–present)?
+* Do premier global and regional tournaments (such as the FIFA World Cup, UEFA Euro, and Copa América) exhibit narrower goal differentials compared to international friendlies or qualifying matches?
+* Does playing at a neutral venue introduce a statistically significant shift in match goal differentials?
+
+---
+
+## 3. Data Acquisition Strategy
+
+To ensure full reproducibility and demonstrate multi-format data ingestion, the project pulls data directly from public online repositories without relying on local files:
+
+1. **Historical International Match Results (CSV):** Sourced directly via a raw GitHub URL from an open-source international football results archive (`martj42/international_results`), capturing historical scores, tournament types, and venue metadata.
+2. **Supplementary Match Fixtures (JSON):** Retrieved directly via `jsonlite` from the OpenFootball JSON repository (`openfootball/football.json`) to incorporate multi-format data handling into the workflow.
+
+---
+
+## 4. Methodology and Analysis Plan
+
+The analytical workflow follows a reproducible data science pipeline using R, `tidyverse`, and Quarto:
+
+* **Data Tidying & Transformation:** Filter historical matches to modern fixtures (2020 onward), compute absolute goal differentials, and reshape data using `pivot_longer()` to analyze scoring patterns across home and away statuses.
+* **Exploratory Data Analysis:** Construct frequency histograms and summary statistics to evaluate the right-skewed nature of soccer scoring margins.
+* **Statistical Modeling:** Fit a multiple linear regression model (`lm`) to test whether match context (such as playing at a neutral venue) significantly predicts goal differentials.
+* **Interactive Visualization ("Something New"):** Utilize the `plotly` package via `ggplotly()` to transform static boxplots into interactive web widgets, allowing dynamic inspection of tournament distributions, ranges, and outliers.
+
+---
+
+## 5. Expected Deliverables
+
+* A fully reproducible, self-contained Quarto (`.qmd`) document rendering to an interactive HTML report (`embed-resources: true`).
+* Published deployment hosted live on **RPubs** for seamless peer and instructor review.
