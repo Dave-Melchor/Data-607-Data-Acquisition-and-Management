@@ -1,7 +1,7 @@
 ---
 title: "International Soccer Match Dynamics: Goal Differentials Across Tournaments"
 author: "David Melchor"
-date: "2026-12-14"
+date: today
 format:
   html:
     toc: true
@@ -15,18 +15,21 @@ execute:
 
 ## Introduction & Research Question
 
-International soccer spans a wide range of competitive environments, from friendly matches to major global championships like the FIFA World Cup just held in Mexico this year. Understanding how scoring margins behave across these different settings offers insight into competitive balance and match predictability.
+International soccer spans a wide range of competitive environments, from friendlies to tournaments like the FIFA World Cup, which was hosted across North America this year. I wanted to see whether scores look different depending on the type of match, since that says something about how balanced and predictable the games are.
 
-For this project, I investigate the following research question: **How do match goal differentials and scoring distributions vary across different international tournaments?** Specifically, I examine whether major international tournaments exhibit tighter competitive margins compared to broader international fixtures, and whether playing at a neutral venue significantly impacts goal differentials.
+My research question is: **How do match goal differentials and scoring distributions vary across different international tournaments?** I look at two things: whether major tournaments have closer games than friendlies and qualifying matches, and whether playing at a neutral venue changes the goal differential.
+
+To answer this, I used international matches played since 2020, pulled straight from public websites. I compared six major competitions (the FIFA World Cup, UEFA Euro, Copa América, African Cup of Nations, AFC Asian Cup, and Gold Cup) against friendlies and qualifying matches, and I used a regression model to test the neutral venue question. I also included the 2021/22 English Premier League season as a club-level comparison. For my "something new," I used the `plotly` package to make the tournament plot interactive.
 
 ---
 
 ## Data Acquisition
 
-To ensure full reproducibility without relying on local files, this analysis pulls two distinct data formats directly from public online repositories:
+There are two data sources in two formats:
 
-1. **Historical International Match Results (CSV):** Sourced directly via raw GitHub URL from an open-source international football results archive (`martj42/international_results`).
-2. **Supplementary Club/League Match Fixtures (JSON):** Retrieved directly via `jsonlite` from the OpenFootball JSON repository (`openfootball/football.json`) to demonstrate multi-format data ingestion.
+1. **Historical International Match Results (CSV):** This comes from a raw GitHub URL for an open-source international football results archive (`martj42/international_results`).
+2. **Supplementary Club/League Match Fixtures (JSON):** I grabbed this with `jsonlite` from the OpenFootball JSON repository (`openfootball/football.json`). It has all 380 matches from the 2021/22 English Premier League season, which I use as a club-level comparison for the international matches.
+
 
 ```{r}
 #| label: setup-and-acquisition
@@ -34,6 +37,7 @@ To ensure full reproducibility without relying on local files, this analysis pul
 library(tidyverse)
 library(jsonlite)
 library(plotly)
+library(knitr)
 
 # Source A: CSV file downloaded directly via web URL
 csv_url <- "https://raw.githubusercontent.com/martj42/international_results/master/results.csv"
@@ -46,24 +50,22 @@ raw_json_data <- fromJSON(json_url, simplifyVector = TRUE)
 
 ## Data Preparation & Tidying
 
-To prepare the data for analysis, I filtered the historical match dataset to focus on modern international matches played since January 1, 2020. I converted date strings into standard Date objects, calculated the absolute goal differential (goal_differential) for every match, and removed records with missing score values.
+First I cut the match dataset down to matches played since January 1, 2020. I made sure the date column was a real Date, calculated the goal differential for every match (the absolute value of home score minus away score, saved as `goal_differential`), and dropped any matches with missing scores.
 
-Additionally, I performed two key structural transformations:
+I also did two larger transformations:
 
-- **Reshaping Wide to Long:** Using pivot_longer(), I transformed home_score and away_score columns into a tidy long format (home_away_status and goals_scored) to examine scoring patterns by venue status.
-  
-- **JSON Flattening:** I extracted the nested matches data frame from the JSON payload and standardized its date formatting.
+- **Wide to long:** I used `pivot_longer()` to turn the `home_score` and `away_score` columns into one long format (`home_away_status` and `goals_scored`), so I could look at scoring for home vs. away teams.
+
+- **Flattening the JSON:** I pulled the nested `matches` data frame out of the JSON, fixed up the dates, and dug the full-time home and away scores out of the nested `score` field. That way I could calculate the same goal differential for the Premier League that I did for the international matches.
 
 ```{r}
 #| label: data-tidying
 
 # Filter and transform the CSV dataset
 team_data <- raw_soccer_data %>%
-  filter(date >= "2020-01-01") %>%
-  mutate(
-    match_date = as.Date(date),
-    goal_differential = abs(home_score - away_score)
-  ) %>%
+  mutate(match_date = as.Date(date)) %>%
+  filter(match_date >= as.Date("2020-01-01")) %>%
+  mutate(goal_differential = abs(home_score - away_score)) %>%
   drop_na(home_score, away_score)
 
 # Meaningful Transformation: Reshape wide score columns to long format
@@ -74,17 +76,53 @@ team_long <- team_data %>%
     values_to = "goals_scored"
   )
 
-# Tidy JSON component
-tidy_json_matches <- raw_json_data$matches %>%
-  select(date, team1, team2) %>%
-  mutate(match_date = as.Date(date))
+# Tidy JSON component: full-time scores are stored as a two-number list (home, away)
+json_matches <- raw_json_data$matches
+ft_scores <- json_matches$score$ft
+
+if (is.matrix(ft_scores)) {
+  # jsonlite sometimes simplifies equal-length lists into a two-column matrix
+  json_home <- ft_scores[, 1]
+  json_away <- ft_scores[, 2]
+} else {
+  # otherwise each entry is a list element of length 2
+  json_home <- map_dbl(ft_scores, ~ if (length(.x) >= 2) as.numeric(.x[1]) else NA_real_)
+  json_away <- map_dbl(ft_scores, ~ if (length(.x) >= 2) as.numeric(.x[2]) else NA_real_)
+}
+
+tidy_json_matches <- tibble(
+  match_date = as.Date(json_matches$date),
+  team1 = json_matches$team1,
+  team2 = json_matches$team2,
+  home_score = json_home,
+  away_score = json_away
+) %>%
+  mutate(goal_differential = abs(home_score - away_score)) %>%
+  drop_na(home_score, away_score)
 
 glimpse(team_data)
 ```
 
+With the long format, I can compare average goals for the home side and the away side:
+
+```{r}
+#| label: home-away-summary
+
+team_long %>%
+  group_by(home_away_status) %>%
+  summarise(
+    matches = n(),
+    mean_goals = round(mean(goals_scored), 2),
+    .groups = "drop"
+  ) %>%
+  kable(caption = "Average goals scored by home vs. away side (2020–present)")
+```
+
+The "home" side scores more goals on average than the "away" side. 
+
 ## Exploratory & Descriptive Analysis
 
-Before running statistical models, I checked the overall distribution of goal differentials across all filtered matches. Because goal differentials are discrete whole numbers, I constructed a histogram aligned to integer bin widths (binwidth = 1).
+Before running any models, I wanted to see what the goal differentials look like overall. Since they're whole numbers, I made a histogram with a bin width of 1 so each bar is one goal differential.
 
 ```{r}
 #| label: descriptive-plot
@@ -102,85 +140,152 @@ plot_descriptive <- ggplot(team_data, aes(x = goal_differential)) +
 plot_descriptive
 ```
 
-**Interpretation:** The distribution is heavily right-skewed. The vast majority of international matches are decided by a margin of 0 goals (draws) or 1 goal, with frequency dropping sharply after a 2-goal differential. Blowouts of 5 or more goals are rare outliers.
+**Interpretation:** The distribution is right-skewed. Most matches end in a draw (0) or are decided by 1 goal, and the counts drop sharply after a 2-goal margin. Blowouts of 5 or more goals are rare.
 
 ## Statistical Analysis & Findings
 
 **Linear Regression Model**
 
-To test whether match context—specifically playing at a neutral venue (neutral)—influences competitive balance, I fitted a linear regression model predicting goal_differential.
+To see whether playing at a neutral venue (`neutral`) affects how close a match is, I fit a simple linear regression predicting `goal_differential`. I followed the approach for linear regression in Chapter 8 of *OpenIntro Statistics* (Diez, Barr, & Çetinkaya-Rundel, 2019).
 
 ```{r}
 #| label: statistical-model
 
 model <- lm(goal_differential ~ neutral, data = team_data)
 summary(model)
+
+model_coefs <- coef(summary(model))
+neutral_est <- model_coefs["neutralTRUE", "Estimate"]
+neutral_p   <- model_coefs["neutralTRUE", "Pr(>|t|)"]
+model_r2    <- summary(model)$r.squared
 ```
 
-**Statistical Findings:** The regression output evaluates the baseline goal differential for non-neutral matches (the intercept) and tests whether neutral-site matches produce a statistically significant shift in scoring margins. Evaluating the p-value and R2 demonstrates that while neutral venues slightly alter average scoring spreads, overall match competitiveness remains tightly clustered around low differentials regardless of venue status.
+**Statistical Findings:** The intercept tells us that matches at a non-neutral venue have an average goal differential of about `r round(model_coefs["(Intercept)", "Estimate"], 2)` goals. Neutral-site matches are `r round(neutral_est, 2)` goals different from that (p = `r signif(neutral_p, 2)`). Using the usual 0.05 cutoff, that's statistically significant, but the difference is small in practical terms. The R² is only `r round(model_r2, 4)`, so neutral venue explains well under 1% of the variation in goal differentials. So the effect of venue can be detected statistically, but it doesn't matter much in practice. Most of what drives match margins is probably not in this model, such as how strong the two teams are relative to each other.
 
 ## Tournament Comparison & Interactive Visualization ("Something New")
-To compare major international tournaments directly without visual clutter, I filtered the dataset to focus on premier global and regional competitions: the FIFA World Cup, Copa América, UEFA Euro, African Nations Cup, AFC Asian Cup, and CONCACAF Gold Cup.
 
-To satisfy the "Something New" project requirement (introducing a tool or package not covered extensively in class), I used the plotly package (ggplotly()) to turn the boxplot into an interactive HTML widget. This allows readers to hover over the charts to inspect exact metrics, ranges, and individual outlier matches dynamically.
+To keep the plot readable, I limited the tournament comparison to six major global and regional competitions: the FIFA World Cup, Copa América, UEFA Euro, African Cup of Nations, AFC Asian Cup, and Gold Cup (CONCACAF). To get at my research question, I compared them against friendlies and qualifying matches. I also added the 2021/22 Premier League as a reference group, to see whether international matches are more or less lopsided than a top club league. 
+
+```{r}
+#| label: group-matches
+
+major_tournaments <- c(
+  "FIFA World Cup", "Copa América", "UEFA Euro",
+  "African Cup of Nations", "AFC Asian Cup", "Gold Cup"
+)
+
+comparison_data <- team_data %>%
+  mutate(
+    comparison_group = case_when(
+      tournament %in% major_tournaments ~ tournament,
+      tournament == "Friendly" ~ "Friendly",
+      str_detect(tournament, "qualification") ~ "Qualifiers",
+      TRUE ~ NA_character_
+    ),
+    group_type = if_else(
+      tournament %in% major_tournaments, "Major tournament", "Friendly / Qualifier"
+    )
+  ) %>%
+  filter(!is.na(comparison_group))
+
+# Premier League (JSON source) as a club-level reference group
+premier_league_data <- tidy_json_matches %>%
+  transmute(
+    goal_differential,
+    comparison_group = "Premier League (2021/22)",
+    group_type = "Club league"
+  )
+
+# International groups only 
+international_data <- comparison_data
+
+# International and club groups
+comparison_data <- bind_rows(
+  international_data %>% select(goal_differential, comparison_group, group_type),
+  premier_league_data
+)
+
+comparison_data %>%
+  group_by(comparison_group) %>%
+  summarise(
+    matches = n(),
+    mean = round(mean(goal_differential), 2),
+    median = median(goal_differential),
+    Q1 = quantile(goal_differential, 0.25),
+    Q3 = quantile(goal_differential, 0.75),
+    max = max(goal_differential),
+    .groups = "drop"
+  ) %>%
+  arrange(mean) %>%
+  kable(caption = "Goal differential summary by competition type (2020–present)")
+```
+
+For my "Something New," I used the `plotly` package (`ggplotly()`) to turn the boxplot into an interactive plot. You can hover over the boxes to see the exact numbers and ranges, and hover over the individual dots to see the outlier matches.
 
 ```{r}
 #| label: analytical-plot
 
-major_tournaments <- c(
-  "FIFA World Cup", "Copa América", "UEFA Euro", 
-  "African Nations Cup", "AFC Asian Cup", "CONCACAF Gold Cup"
-)
-
-filtered_tournament_data <- team_data %>%
-  filter(tournament %in% major_tournaments)
-
-plot_analytical <- ggplot(filtered_tournament_data, aes(x = tournament, y = goal_differential)) +
-  geom_boxplot(fill = "#E74C3C", alpha = 0.7, outlier.alpha = 0.5) +
+plot_analytical <- ggplot(
+  comparison_data,
+  aes(x = fct_reorder(comparison_group, goal_differential, .fun = mean),
+      y = goal_differential,
+      fill = group_type)
+) +
+  geom_boxplot(alpha = 0.7, outlier.alpha = 0.5) +
+  scale_fill_manual(values = c("Major tournament" = "#E74C3C",
+                               "Friendly / Qualifier" = "#2C3E50",
+                               "Club league" = "#F39C12")) +
   theme_minimal() +
   theme(
     axis.text.x = element_text(angle = 30, hjust = 1, face = "bold"),
     panel.grid.minor = element_blank()
   ) +
   labs(
-    title = "Goal Differentials Across Major International Tournaments",
-    x = "Tournament",
-    y = "Goal Differential"
+    title = "Goal Differentials: Tournaments, Friendlies, Qualifiers, and the Premier League",
+    x = "Competition (ordered by mean goal differential)",
+    y = "Goal Differential",
+    fill = NULL
   )
 
-# Convert static ggplot into an interactive widget (Something New requirement)
+# Convert static ggplot into an interactive chart
 ggplotly(plot_analytical)
 ```
 
-**Analytical Takeaway:** Across major international tournaments, the median goal differential sits consistently at 1 goal, with an interquartile range spanning from 0 to 2 goals. This confirms that high-stakes international tournaments maintain high competitive parity, though events like the FIFA World Cup exhibit occasional high-margin outliers during group-stage matchups.
+To back up what the plot shows, I ran a two-sample t-test comparing goal differentials for major tournaments vs. friendlies and qualifiers. I used the t-test for the difference of two means from Chapter 7 of *OpenIntro Statistics* (Diez, Barr, & Çetinkaya-Rundel, 2019) as my reference. I left the Premier League out of the test because it's a single club season that I'm only using as a reference group.
+
+```{r}
+#| label: group-test
+
+group_test <- t.test(goal_differential ~ group_type, data = international_data)
+group_test
+
+means <- group_test$estimate
+```
+
+**Analytical Takeaway:** Every type of competition has a median goal differential of 1, and the middle 50% of matches fall between roughly 0 or 1 and 2 goals. The differences show up in the averages. Major tournaments average about `r round(means["mean in group Major tournament"], 2)` goals of margin, while friendlies and qualifiers average about `r round(means["mean in group Friendly / Qualifier"], 2)` (t-test p = `r signif(group_test$p.value, 2)`). Qualifiers have the largest margins and the most extreme blowouts as many of those games are between strong teams playing against weaker ones. Among the major tournaments, the African Cup of Nations has the lowest average margin, the World Cup and Gold Cup have the highest, and the World Cup has several high-margin outliers. So tournament games are somewhat tighter than qualifiers and friendlies, but the gap is modest and differs by tournament. The 2021/22 Premier League averages about `r round(mean(premier_league_data$goal_differential), 2)` goals of margin, which is in the range of friendlies and the higher-margin tournaments. That means international matches don't look noticeably more or less lopsided than a top club league. It's only one season, so I treat it as a rough comparison.
 
 ## Conclusion & Challenges
 
 **Summary of What I Learned**
 
-Analyzing modern international soccer matches reveals strong competitive parity across major tournaments. Regardless of the confederation or tournament prestige, matches are predominantly decided by one goal or end in a draw. While occasional blowouts occur in group stages, the core distribution remains tightly bounded between 0 and 2 goals.
+Overall, most modern international matches are decided by one goal or end in a draw, no matter what kind of competition it is. Major tournaments have somewhat smaller average goal differentials than friendlies and qualifiers, which could mean the teams that make it to those tournaments are more evenly matched. The difference is modest, and it varies by tournament. Playing at a neutral venue is linked to a small but statistically significant drop in goal differential, but it explains little of the variation. The 2021/22 Premier League has about the same average margin as international matches, so close games aren't unique to international soccer.
 
-**Technical Challenges Overcome**
+**Limitations & Future Work**
 
-During data acquisition, pulling raw JSON directly via strict HTTP header checks (httr2) triggered content-type errors because GitHub serves raw JSON files as text/plain. Switching to jsonlite::fromJSON() resolved the parsing issue cleanly while maintaining 100% reproducible web-based execution. Additionally, plotting all tournaments simultaneously caused severe X-axis label overlap, which was resolved by filtering for major international competitions and rendering interactive elements via plotly.
+- **Time frame:** The international data runs from January 2020 to now, but the Premier League data is only the 2021/22 season, so the two aren't lined up in time and the comparison is rough. I didn't cut the international data down to the 2021/22 season because that leaves out most of the major tournaments (the 2022 World Cup was in November and December 2022, after the season ended), and not enough tournament matches would have been left to analyze.
+- **One club season:** One Premier League season (380 matches) is a small sample. A longer study could use several seasons and multiple leagues. OpenFootball organizes its files by season, so that would be doable.
+- **Neutral venue and match type overlap:** Major tournaments are mostly at neutral sites, while friendlies and qualifiers are mostly at a team's home ground. My simple regression can't separate the neutral venue effect from the match type effect. A multiple regression with both would be a good next step.
+- **No control for team strength:** The differences in goal margins could come from the gap in quality between teams rather than the type of competition.
 
 ## Acknowledgments & Data Sources
 
-This project relies on publicly available datasets and open-source R packages:
+This project uses publicly available datasets, open-source R packages, and a textbook:
 
-* **International Soccer Results Dataset:** Historical international match scores and metadata were obtained from Mart Jürisoo’s open-source GitHub repository (`https://github.com/martj42/international_results`).
-* **OpenFootball JSON Data:** Supplementary fixture data were retrieved from the OpenFootball public JSON repository (`https://github.com/openfootball/football.json`).
-* **R Packages & Software Citations:** 
+* **International Soccer Results Dataset:** The historical international match scores and info came from Mart Jürisoo's open-source GitHub repository (`https://github.com/martj42/international_results`).
+* **OpenFootball JSON Data:** The supplementary Premier League data came from the OpenFootball public JSON repository (`https://github.com/openfootball/football.json`).
+* **R Packages, Textbook & Software Citations:**
+  * R Core Team (2024). *R: A Language and Environment for Statistical Computing*. R Foundation for Statistical Computing, Vienna, Austria. (`https://www.R-project.org/`)
+  * Diez, D. M., Barr, C. D., & Çetinkaya-Rundel, M. (2019). *OpenIntro Statistics* (4th ed.). OpenIntro. Chapter 7 (Inference for numerical data) was my reference for the two-sample t-test, and Chapter 8 (Introduction to linear regression) was my reference for the regression model. (`https://www.openintro.org/book/os/`)
   * Wickham, H., et al. (2019). *Welcome to the tidyverse*. Journal of Open Source Software, 4(43), 1686.
   * Ooms, J. (2014). *The jsonlite Package: A Practical and Consistent Mapping Between JSON Data and R Objects*. arXiv preprint arXiv:1403.2805.
   * Sievert, C. (2020). *Interactive Web-Based Data Visualization with R, plotly, and shiny*. Chapman and Hall/CRC. ISBN 9781138331457. (`https://plotly-r.com`)
-
-```{r}
-rsconnect::rpubsUpload(
-  title = "International Soccer Match Dynamics: Goal Differentials Across Tournaments",
-  contentFile = "/Users/vid/Data Science/data 607/Final Project.html",
-  originalDoc = "/Users/vid/Data Science/data 607/Final Project.qmd",
-  id = "https://api.rpubs.com/api/v1/document/1475922/12f9fa2afa354a98a24beaa35c7544ac"
-)
-```
-
