@@ -10,7 +10,7 @@ editor: visual
 
 ## Introduction
 
-The objective of this assignment is to practice creating structured data files by hand and loading them into R for downstream analysis. We are using data focused on diabetes management, including titles, authors, publication years, publishers, and genres. At least one book in our dataset contains multiple authors to satisfy the assignment requirements.
+The objective of this assignment is to practice creating structured data files by hand and loading them into R for downstream analysis. We are using books focused on diabetes management, including information on titles, authors, publication years, publishers, and genres. At least one book in our dataset contains multiple authors to satisfy the assignment requirements.
 
 ## Packages and Data Loading
 
@@ -108,7 +108,7 @@ identical(html_data, json_data)
 
 ## Conclusion
 
-By manually creating both the HTML table and the JSON file, we can see how different file formats structure the same underlying information. While the data looks identical at a glance, checking them with `identical()` returns `FALSE`. This happens because `html_table()` reads all columns in as character strings by default, whereas .`json` preserves numeric data types like integers.
+By manually creating both the HTML table and the JSON file, we can see how different file formats structure the same underlying information. The actual data content and values are identical between both sources, but running `identical(html_data, json_data)` still returns `FALSE`. This happens because of a structural class difference rather than a data difference: `html_table()` imports the table as a tibble (`tbl_df`), whereas `jsonlite` imports it as a standard base R data frame.
 
 ### Citation
 

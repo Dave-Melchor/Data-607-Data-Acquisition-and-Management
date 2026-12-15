@@ -14,10 +14,10 @@ We were asked to analyze flight data across two carriers, Alaska and AM West Air
 Which airline has better on-time performance? Specifically, we want to know if one carrier is more reliable than the other across different locations.
 
 ## Strategy
-1. Data Ingestion
+1. Data Ingestion:
 We are going to recreate the raw untidy table in R from the instructions we were given.
-2. Data Tidying
-Since we know the data in not in tidy format, we are going to pivot the data from a wide format (where city names are column headers) to a long format using `tidyr::pivot_longer()`, to make eash row represent a single `Airline`, `Status`, `City`, `Flight_Count`
+2. Data Tidying:
+Since we know the data in not in tidy format, we are going to pivot the data from a wide format (where city names are column headers) to a long format using `tidyr::pivot_longer()`, to make each row represent a single `Airline`, `Status`, `City`, `Flight_Count`
 
 ## Load packages
 ```{r packages}
@@ -28,12 +28,16 @@ pacman::p_load(tidyverse)
 
 ## Data acquisition and cleaning
 ```{r get-data}
+#| message: false
 
 # Data Source
 url <- "https://raw.githubusercontent.com/Dave-Melchor/Data-607-Data-Acquisition-and-Management/refs/heads/main/data/raw/airline_delays.csv"
 
 # Bring in data
 flight_raw <- read_csv(url)
+
+# Explore the dataframe
+str(flight_raw)
 ```
 
 ```{r fill-missing}

@@ -2257,8 +2257,8 @@ vertical-align: -.125em;
 <section id="strategy" class="level2">
 <h2 class="anchored" data-anchor-id="strategy">Strategy</h2>
 <ol type="1">
-<li>Data Ingestion We are going to recreate the raw untidy table in R from the instructions we were given.</li>
-<li>Data Tidying Since we know the data in not in tidy format, we are going to pivot the data from a wide format (where city names are column headers) to a long format using <code>tidyr::pivot_longer()</code>, to make eash row represent a single <code>Airline</code>, <code>Status</code>, <code>City</code>, <code>Flight_Count</code></li>
+<li>Data Ingestion: We are going to recreate the raw untidy table in R from the instructions we were given.</li>
+<li>Data Tidying: Since we know the data in not in tidy format, we are going to pivot the data from a wide format (where city names are column headers) to a long format using <code>tidyr::pivot_longer()</code>, to make each row represent a single <code>Airline</code>, <code>Status</code>, <code>City</code>, <code>Flight_Count</code></li>
 </ol>
 </section>
 <section id="load-packages" class="level2">
@@ -2275,16 +2275,30 @@ vertical-align: -.125em;
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>url <span class="ot">&lt;-</span> <span class="st">&quot;https://raw.githubusercontent.com/Dave-Melchor/Data-607-Data-Acquisition-and-Management/refs/heads/main/data/raw/airline_delays.csv&quot;</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Bring in data</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>flight_raw <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(url)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stderr">
-<pre><code>Rows: 4 Columns: 7
-── Column specification ────────────────────────────────────────────────────────
-Delimiter: &quot;,&quot;
-chr (2): Airline, Status
-dbl (5): Los Angeles, Phoenix, San Diego, San Francisco, Seattle
-
-ℹ Use `spec()` to retrieve the full column specification for this data.
-ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.</code></pre>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>flight_raw <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(url)</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Explore the dataframe</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="fu">str</span>(flight_raw)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>spc_tbl_ [4 × 7] (S3: spec_tbl_df/tbl_df/tbl/data.frame)
+ $ Airline      : chr [1:4] &quot;ALASKA&quot; NA &quot;AM WEST&quot; NA
+ $ Status       : chr [1:4] &quot;On time&quot; &quot;Delayed&quot; &quot;On time&quot; &quot;Delayed&quot;
+ $ Los Angeles  : num [1:4] 497 62 691 117
+ $ Phoenix      : num [1:4] 221 12 4840 415
+ $ San Diego    : num [1:4] 212 20 383 65
+ $ San Francisco: num [1:4] 503 102 320 129
+ $ Seattle      : num [1:4] 1841 305 201 61
+ - attr(*, &quot;spec&quot;)=
+  .. cols(
+  ..   Airline = col_character(),
+  ..   Status = col_character(),
+  ..   `Los Angeles` = col_double(),
+  ..   Phoenix = col_double(),
+  ..   `San Diego` = col_double(),
+  ..   `San Francisco` = col_double(),
+  ..   Seattle = col_double()
+  .. )
+ - attr(*, &quot;problems&quot;)=&lt;externalptr&gt; </code></pre>
 </div>
 </div>
 <div class="cell">

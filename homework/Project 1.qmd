@@ -23,7 +23,7 @@ The **Average Pre Chess Rating of Opponents** was calculated by using the pre-to
 ```{r packages}
 
 # Load packages
-pacman::p_load(tidyverse, stringr)
+pacman::p_load(tidyverse, rio, here)
 ```
 
 ## Import Data
@@ -72,5 +72,99 @@ player_names <- str_trim(sapply(split_line1, `[`, 2))
 
 # Inspect the first 5 names
 head(player_names, 5)
+```
+
+## Extracting Total Points
+```{r get-points}
+
+# Extract the 3rd piece (Total Points) and trim the extra space
+total_points <- str_trim(sapply(split_line1, `[`, 3))
+
+# Convert it to numeric format so R can do math on it later
+total_points <- as.numeric(total_points)
+
+# Preview the first 5
+head(total_points, 5)
+
+```
+
+## Extracting State
+```{r get-state}
+
+# Split the second line of data by vertical pipes
+split_line2 <- str_split(player_lines2, "\\|")
+
+# Extract the 1st piece (State) and trim the extra space
+state <- str_trim(sapply(split_line2, `[`, 1))
+
+# Preview the fist 5
+head(state, 5)
+```
+
+## Extracting Pre-Ratings
+```{r get pre-rating}
+
+# Extract the 2nd piece (Raw Rating) and trim the extra space
+raw_rating <- str_trim(sapply(split_line2, `[`, 2))
+
+# Extract the digits following R:
+pre_rating <- str_extract(raw_rating, "R:\\s*\\d+")
+
+# Keep only the numbers and convert to numeric
+pre_rating <- as.numeric(str_extract(pre_rating, "\\d+"))
+
+# Preview
+head(pre_rating, 5)
+```
+
+## Extracting Opponent's ID
+```{r get-opponent}
+
+# Extract columns 4 through 10 for all players
+rounds <- sapply(split_line1, function(x) x[4:10])
+
+# Extract just the oponent's numbers
+opponent_id <- apply(rounds, 2, function(x) str_extract(x, "\\d+"))
+
+# Check Gary's opponents
+opponent_id[, 1]
+```
+
+## Calculate Average Opponent Pre-Rating
+```{r get-opponent-rating}
+
+# Calculate the average opponent pre-rating for each player
+avg_opp_rating <- sapply(1:ncol(opponent_id), function(i) {
+  # Get the opponent IDs for player i
+  opps <- as.numeric(opponent_id[, i])
+  
+  # Look up their pre-ratings and take the mean (ignoring NAs)
+  round(mean(pre_rating[opps], na.rm = TRUE))
+})
+
+# Preview the average opponent ratings for the first 5 players
+head(avg_opp_rating, 5)
+```
+
+## Combining the Clean Variable Into a Data Frame
+```{r chess-tournament-table}
+
+# Combine all extracted variables into a single data frame
+chess_tournament <- tibble(
+  Player_Name = player_names,
+  State = state,
+  Total_Points = total_points,
+  Pre_Rating = pre_rating,
+  Avg_Opp_Rating = avg_opp_rating
+)
+
+# View the final dataset
+head(chess_tournament, 10)
+```
+
+## Export
+```{r export-document}
+export(chess_tournament, here("data", "processed", "chess_tournament_summary.csv"))
+
 ```
 
